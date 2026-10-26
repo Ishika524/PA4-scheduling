@@ -166,13 +166,28 @@ kerneltrap()
     panic("kerneltrap");
   }
 
-  // give up the CPU if this is a timer interrupt and quantum expired
-if(which_dev == 2 && myproc() != 0 && myproc()->state == RUNNING) {
-  __atomic_fetch_add(&myproc()->rticks, 1, __ATOMIC_RELAXED);
-  myproc()->used++;
-  if((myproc()->affinity & (1 << cpuid())) == 0 || myproc()->used >= myproc()->slice)
-    yield();
-}
+  // Give up the CPU if the timer interrupt finds that
+  // the process exceeded its slice or is on a disallowed hart.
+  if(which_dev == 2 && myproc() != 0) {
+    struct proc *p = myproc();
+    int should_yield = 0;
+
+    acquire(&p->lock);
+
+    if(p->state == RUNNING) {
+      __atomic_fetch_add(&p->rticks, 1, __ATOMIC_RELAXED);
+      p->used++;
+
+      should_yield =
+        ((p->affinity & (1 << cpuid())) == 0 ||
+         p->used >= p->slice);
+    }
+
+    release(&p->lock);
+
+    if(should_yield)
+      yield();
+  }
 
   // the yield() may have caused some traps to occur,
   // so restore trap registers for use by kernelvec.S's sepc instruction.
