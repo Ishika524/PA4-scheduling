@@ -170,6 +170,9 @@ sys_schedinfo(void)
       si.nsched = p->nsched;
       si.rticks = __atomic_load_n(&p->rticks, __ATOMIC_RELAXED);
       si.lastcpu = p->lastcpu;
+      si.ctime = p->ctime;
+      si.ftime = p->ftime;
+      si.firstcpu = p->firstcpu;
       safestrcpy(si.name, p->name, sizeof(si.name));
       release(&p->lock);
 
@@ -363,12 +366,18 @@ sys_getcpu(void)
 }
 
 int forkwatch_enabled = 0;
+
 uint64
 sys_forkwatch(void)
 {
   int on;
   argint(0, &on);
-  int old = forkwatch_enabled;
-  forkwatch_enabled = on;
+
+  int old = __atomic_exchange_n(
+      &forkwatch_enabled,
+      on != 0,
+      __ATOMIC_SEQ_CST
+  );
+
   return old;
 }
