@@ -83,12 +83,21 @@ usertrap(void)
 
  // give up the CPU if this is a timer interrupt and quantum expired
 if(which_dev == 2) {
+  int should_yield;
+
+  acquire(&p->lock);
+
   p->rticks++;
   p->used++;
-  if((p->affinity & (1 << cpuid())) == 0 || p->used >= p->slice)
+
+  should_yield =
+    ((p->affinity & (1 << cpuid())) == 0 ||  p->used >= p->slice);
+  
+  release(&p->lock);
+  
+  if(should_yield)
     yield();
 }
-
   prepare_return();
 
   // the user page table to switch to, for trampoline.S
