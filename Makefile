@@ -152,6 +152,12 @@ UPROGS=\
 	$U/_dorphan\
 	$U/_sync\
 	$U/_slicetest\
+	$U/_priotest\
+	$U/_xtop\
+	$U/_spin\
+	$U/_taskset\
+	$U/_whereami\
+	$U/_forkrace\
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)

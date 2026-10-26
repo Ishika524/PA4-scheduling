@@ -83,8 +83,9 @@ usertrap(void)
 
  // give up the CPU if this is a timer interrupt and quantum expired
 if(which_dev == 2) {
+  p->rticks++;
   p->used++;
-  if(p->used >= p->slice)
+  if((p->affinity & (1 << cpuid())) == 0 || p->used >= p->slice)
     yield();
 }
 
@@ -158,8 +159,9 @@ kerneltrap()
 
   // give up the CPU if this is a timer interrupt and quantum expired
 if(which_dev == 2 && myproc() != 0 && myproc()->state == RUNNING) {
+  myproc()->rticks++;
   myproc()->used++;
-  if(myproc()->used >= myproc()->slice)
+  if((myproc()->affinity & (1 << cpuid())) == 0 || myproc()->used >= myproc()->slice)
     yield();
 }
 

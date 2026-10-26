@@ -105,6 +105,13 @@ extern uint64 sys_close(void);
 extern uint64 sys_sync(void);
 extern uint64 sys_setslice(void);
 extern uint64 sys_schedinfo(void);
+extern uint64 sys_schedpolicy(void);
+extern uint64 sys_setprio(void);
+extern uint64 sys_sched_setaffinity(void);
+extern uint64 sys_sched_getaffinity(void);
+extern uint64 sys_getpids(void);
+extern uint64 sys_getcpu(void);
+extern uint64 sys_forkwatch(void);
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
 static uint64 (*syscalls[])(void) = {
@@ -133,6 +140,13 @@ static uint64 (*syscalls[])(void) = {
   [SYS_sync]    = sys_sync,
   [SYS_setslice]    sys_setslice,
   [SYS_schedinfo]   sys_schedinfo,
+  [SYS_schedpolicy] sys_schedpolicy,
+  [SYS_setprio]     sys_setprio,
+  [SYS_sched_setaffinity] sys_sched_setaffinity,
+  [SYS_sched_getaffinity] sys_sched_getaffinity,
+  [SYS_getpids]     sys_getpids,
+  [SYS_getcpu]      sys_getcpu,
+  [SYS_forkwatch]   sys_forkwatch,
   // clang-format on
 };
 

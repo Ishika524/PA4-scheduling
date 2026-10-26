@@ -144,6 +144,8 @@ sys_setslice(void)
 
   return -1; // pid not found
 }
+extern int current_policy;
+
 uint64
 sys_schedinfo(void)
 {
@@ -163,9 +165,15 @@ sys_schedinfo(void)
       si.pid = p->pid;
       si.state = p->state;
       si.slice = p->slice;
+      si.prio = p->prio;
+      si.affinity = p->affinity;
+      si.nsched = p->nsched;
+      si.rticks = p->rticks;
+      si.lastcpu = p->lastcpu;
+      safestrcpy(si.name, p->name, sizeof(si.name));
       release(&p->lock);
 
-            struct proc *cur = myproc();
+      struct proc *cur = myproc();
       if(copyout(cur->pagetable, cur->sz, addr, (char *)&si, sizeof(si)) < 0)
         return -1;
       return 0;
@@ -173,4 +181,194 @@ sys_schedinfo(void)
     release(&p->lock);
   }
   return -1;
+}
+
+uint64
+sys_schedpolicy(void)
+{
+  int policy;
+  argint(0, &policy);
+
+  if(policy == -1)
+    return current_policy;
+
+  if(policy != POLICY_RR && policy != POLICY_PRIO)
+    return -1;
+
+  int old = current_policy;
+  current_policy = policy;
+  return old;
+}
+
+uint64
+sys_setprio(void)
+{
+  int pid, prio;
+  argint(0, &pid);
+  argint(1, &prio);
+
+  if(prio < PRIO_HIGH || prio > PRIO_LOW)
+    return -1;
+
+  struct proc *cur = myproc();
+  struct proc *target = 0;
+  extern struct proc proc[];
+
+  if(pid == 0 || pid == cur->pid) {
+    target = cur;
+    acquire(&target->lock);
+  } else {
+    for(int i = 0; i < NPROC; i++) {
+      acquire(&proc[i].lock);
+      if(proc[i].pid == pid && proc[i].state != UNUSED) {
+        target = &proc[i];
+        break;
+      }
+      release(&proc[i].lock);
+    }
+  }
+
+  if(target == 0)
+    return -1;
+
+  int old_prio = target->prio;
+  target->prio = prio;
+  release(&target->lock);
+
+  if(target == cur && prio > old_prio && current_policy == POLICY_PRIO) {
+    int should_yield = 0;
+    for(int i = 0; i < NPROC; i++) {
+      acquire(&proc[i].lock);
+      if(proc[i].state == RUNNABLE && proc[i].prio < prio && (proc[i].affinity & (1 << cpuid()))) {
+        should_yield = 1;
+        release(&proc[i].lock);
+        break;
+      }
+      release(&proc[i].lock);
+    }
+    if(should_yield)
+      yield();
+  }
+
+  return 0;
+}
+
+uint64
+sys_sched_setaffinity(void)
+{
+  int pid, mask;
+  argint(0, &pid);
+  argint(1, &mask);
+
+  if(mask <= 0)
+    return -1;
+
+  struct proc *cur = myproc();
+  struct proc *target = 0;
+  extern struct proc proc[];
+
+  if(pid == 0 || pid == cur->pid) {
+    target = cur;
+    acquire(&target->lock);
+  } else {
+    for(int i = 0; i < NPROC; i++) {
+      acquire(&proc[i].lock);
+      if(proc[i].pid == pid && proc[i].state != UNUSED) {
+        target = &proc[i];
+        break;
+      }
+      release(&proc[i].lock);
+    }
+  }
+
+  if(target == 0)
+    return -1;
+
+  target->affinity = mask;
+  int should_yield = (target == cur && (mask & (1 << cpuid())) == 0);
+  release(&target->lock);
+
+  if(should_yield)
+    yield();
+
+  return 0;
+}
+
+uint64
+sys_sched_getaffinity(void)
+{
+  int pid;
+  argint(0, &pid);
+
+  struct proc *cur = myproc();
+  if(pid == 0 || pid == cur->pid) {
+    acquire(&cur->lock);
+    int mask = cur->affinity;
+    release(&cur->lock);
+    return mask;
+  }
+
+  extern struct proc proc[];
+  for(int i = 0; i < NPROC; i++) {
+    acquire(&proc[i].lock);
+    if(proc[i].pid == pid && proc[i].state != UNUSED) {
+      int mask = proc[i].affinity;
+      release(&proc[i].lock);
+      return mask;
+    }
+    release(&proc[i].lock);
+  }
+
+  return -1;
+}
+
+uint64
+sys_getpids(void)
+{
+  uint64 u_pids;
+  int max;
+  argaddr(0, &u_pids);
+  argint(1, &max);
+
+  if(max <= 0)
+    return -1;
+
+  int k_pids[NPROC];
+  int count = 0;
+  extern struct proc proc[];
+
+  for(int i = 0; i < NPROC && count < max; i++) {
+    acquire(&proc[i].lock);
+    if(proc[i].state != UNUSED) {
+      k_pids[count++] = proc[i].pid;
+    }
+    release(&proc[i].lock);
+  }
+
+  struct proc *cur = myproc();
+  if(count > 0 && u_pids != 0) {
+    if(copyout(cur->pagetable, cur->sz, u_pids, (char *)k_pids, count * sizeof(int)) < 0)
+      return -1;
+  }
+
+  return count;
+}
+uint64
+sys_getcpu(void)
+{
+  push_off();
+  int id = cpuid();
+  pop_off();
+  return id;
+}
+
+int forkwatch_enabled = 0;
+uint64
+sys_forkwatch(void)
+{
+  int on;
+  argint(0, &on);
+  int old = forkwatch_enabled;
+  forkwatch_enabled = on;
+  return old;
 }

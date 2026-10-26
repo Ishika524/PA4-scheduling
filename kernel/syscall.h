@@ -23,3 +23,10 @@
 #define SYS_sync   22
 #define SYS_setslice   23
 #define SYS_schedinfo   24
+#define SYS_schedpolicy 25
+#define SYS_setprio 26
+#define SYS_sched_setaffinity 27
+#define SYS_sched_getaffinity 28
+#define SYS_getpids 29
+#define SYS_getcpu 30
+#define SYS_forkwatch 31

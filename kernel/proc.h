@@ -103,4 +103,9 @@ struct proc {
   char name[16];               // Process name (debugging)
   int slice;                   // time slice in ticks (default: 1)
   int used;                    // ticks used in current time slice
+  int prio;                    // priority: 0 (HIGH), 1 (NORMAL), 2 (LOW)
+  int affinity;                // CPU affinity mask
+  int nsched;                  // times picked by scheduler
+  int rticks;                  // timer interrupts while RUNNING
+  int lastcpu;                 // last hart it ran on
 };

@@ -28,6 +28,13 @@ int sync(void);
 int setslice(int, int);
 struct schedinfo;
 int schedinfo(int, struct schedinfo *);
+int schedpolicy(int);
+int setprio(int, int);
+int sched_setaffinity(int, int);
+int sched_getaffinity(int);
+int getpids(int *, int);
+int getcpu(void);
+int forkwatch(int);
 
 // ulib.c
 int stat(const char *, struct stat *);

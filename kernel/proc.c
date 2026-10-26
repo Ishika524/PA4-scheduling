@@ -5,6 +5,10 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
+#include "schedinfo.h"
+
+int current_policy = POLICY_RR;
+int prio_cursors[3] = {0, 0, 0};
 
 struct cpu cpus[NCPU];
 
@@ -148,6 +152,11 @@ found:
   
   p->slice = 1;
   p->used = 0;
+  p->prio = PRIO_NORMAL;
+  p->affinity = 0x7;
+  p->nsched = 0;
+  p->rticks = 0;
+  p->lastcpu = -1;
   return p;
 }
 
@@ -292,6 +301,11 @@ kfork(void)
   safestrcpy(np->name, p->name, sizeof(p->name));
   np->slice = p->slice;
   np->used = 0;
+  np->prio = p->prio;
+  np->affinity = p->affinity;
+  np->nsched = 0;
+  np->rticks = 0;
+  np->lastcpu = -1;
   pid = np->pid;
 
   release(&np->lock);
@@ -445,26 +459,66 @@ scheduler(void)
     intr_off();
 
     int found = 0;
-    for (p = proc; p < &proc[NPROC]; p++) {
-      acquire(&p->lock);
-      if (p->state == RUNNABLE) {
-        // Switch to chosen process.  It is the process's job
-        // to release its lock and then reacquire it
-        // before jumping back to us.
-        p->state = RUNNING;
-        p->used = 0;
-        c->proc = p;
-        swtch(&c->context, &p->context);
+    if (current_policy == POLICY_RR) {
+      for (p = proc; p < &proc[NPROC]; p++) {
+        acquire(&p->lock);
+        if (p->state == RUNNABLE) {
+          if ((p->affinity & (1 << cpuid())) == 0) {
+            release(&p->lock);
+            continue;
+          }
+          p->state = RUNNING;
+          p->used = 0;
+          p->nsched++;
+          p->lastcpu = cpuid();
+          c->proc = p;
+          swtch(&c->context, &p->context);
 
-        // Don't re-enable interrupts on release.
-        mycpu()->intena = 0;
-
-        // Process is done running for now.
-        // It should have changed its p->state before coming back.
-        c->proc = 0;
-        found = 1;
+          mycpu()->intena = 0;
+          c->proc = 0;
+          found = 1;
+        }
+        release(&p->lock);
       }
-      release(&p->lock);
+    } else {
+      struct proc *winner = 0;
+      int winner_idx = -1;
+      int winner_prio = -1;
+
+      for (int pr = PRIO_HIGH; pr <= PRIO_LOW; pr++) {
+        int start = prio_cursors[pr];
+        for (int i = 0; i < NPROC; i++) {
+          int idx = (start + i) % NPROC;
+          struct proc *cand = &proc[idx];
+          acquire(&cand->lock);
+          if (cand->state == RUNNABLE && cand->prio == pr && (cand->affinity & (1 << cpuid())) != 0) {
+            winner = cand;
+            winner_idx = idx;
+            winner_prio = pr;
+            break;
+          }
+          release(&cand->lock);
+        }
+        if (winner != 0)
+          break;
+      }
+
+      if (winner != 0) {
+        if (winner->state == RUNNABLE && winner->prio == winner_prio && (winner->affinity & (1 << cpuid())) != 0) {
+          prio_cursors[winner_prio] = (winner_idx + 1) % NPROC;
+          winner->state = RUNNING;
+          winner->used = 0;
+          winner->nsched++;
+          winner->lastcpu = cpuid();
+          c->proc = winner;
+          swtch(&c->context, &winner->context);
+
+          mycpu()->intena = 0;
+          c->proc = 0;
+          found = 1;
+        }
+        release(&winner->lock);
+      }
     }
     if (found == 0) {
       // nothing to run; stop running on this core until an interrupt.
