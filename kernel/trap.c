@@ -168,7 +168,7 @@ kerneltrap()
 
   // give up the CPU if this is a timer interrupt and quantum expired
 if(which_dev == 2 && myproc() != 0 && myproc()->state == RUNNING) {
-  myproc()->rticks++;
+  __atomic_fetch_add(&myproc()->rticks, 1, __ATOMIC_RELAXED);
   myproc()->used++;
   if((myproc()->affinity & (1 << cpuid())) == 0 || myproc()->used >= myproc()->slice)
     yield();
