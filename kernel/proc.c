@@ -23,6 +23,8 @@ extern void forkret(void);
 static void freeproc(struct proc *p);
 
 extern char trampoline[]; // trampoline.S
+extern uint ticks;
+extern int forkwatch_enabled;
 
 // helps ensure that wakeups of wait()ing
 // parents are not lost. helps obey the
@@ -157,6 +159,11 @@ found:
   p->nsched = 0;
   p->rticks = 0;
   p->lastcpu = -1;
+
+  p->ctime = 0;
+  p->ftime = 0;
+  p->firstcpu = -1;
+
   return p;
 }
 
@@ -315,7 +322,10 @@ kfork(void)
   release(&wait_lock);
 
   acquire(&np->lock);
+
+  np->ctime = __atomic_load_n(&ticks, __ATOMIC_RELAXED);
   np->state = RUNNABLE;
+
   release(&np->lock);
 
   return pid;
@@ -559,10 +569,22 @@ void
 yield(void)
 {
   struct proc *p = myproc();
-  acquire(&p->lock);
-  p->state = RUNNABLE;
-  sched();
+
+  int pid = p->pid;
+  int cpu = cpuid();
+
+  p->ftime = __atomic_load_n(&ticks, __ATOMIC_RELAXED);
+  p->firstcpu = cpu;
+
+  int elapsed = p->ftime - p->ctime;
+
+  // Still holding p->lock from scheduler.
   release(&p->lock);
+
+  if(__atomic_load_n(&forkwatch_enabled, __ATOMIC_SEQ_CST)) {
+    printk("pid %d: first run on hart %d, %d ticks after fork\n",
+           pid, cpu, elapsed);
+
 }
 
 // A fork child's very first scheduling by scheduler()
