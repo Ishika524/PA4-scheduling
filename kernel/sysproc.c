@@ -8,6 +8,8 @@
 #include "vm.h"
 #include "schedinfo.h"
 
+extern unsigned int booted_harts_mask;
+
 uint64
 sys_exit(void)
 {
@@ -263,7 +265,9 @@ sys_sched_setaffinity(void)
   argint(0, &pid);
   argint(1, &mask);
 
-  if(mask <= 0)
+  unsigned int booted = __atomic_load_n(&booted_harts_mask, __ATOMIC_ACQUIRE);
+
+  if(((unsigned int)mask & booted) == 0)
     return -1;
 
   struct proc *cur = myproc();
