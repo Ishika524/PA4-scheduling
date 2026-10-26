@@ -107,5 +107,8 @@ struct proc {
   int affinity;                // CPU affinity mask
   int nsched;                  // times picked by scheduler
   int rticks;                  // timer interrupts while RUNNING
-  int lastcpu;                 // last hart it ran on
+  int lastcpu;
+  int ctime;
+  int ftime;
+  int firstcpu;// last hart it ran on
 };
