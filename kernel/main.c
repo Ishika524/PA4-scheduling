@@ -5,6 +5,7 @@
 #include "defs.h"
 
 volatile static int started = 0;
+unsigned int booted_harts_mask = 0;
 
 // start() jumps here in supervisor mode on all CPUs.
 void
@@ -41,5 +42,7 @@ main()
     plicinithart(); // ask PLIC for device interrupts
   }
 
-  scheduler();
-}
+    __atomic_fetch_or(&booted_harts_mask, 1U << cpuid(), __ATOMIC_RELEASE);
+
+    scheduler();
+  }
