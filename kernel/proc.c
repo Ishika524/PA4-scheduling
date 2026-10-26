@@ -155,7 +155,7 @@ found:
   p->slice = 1;
   p->used = 0;
   p->prio = PRIO_NORMAL;
-  p->affinity = 0x7;
+  p->affinity = (1U << NCPU) - 1;
   p->nsched = 0;
   p->rticks = 0;
   p->lastcpu = -1;
