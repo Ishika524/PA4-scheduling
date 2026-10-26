@@ -569,21 +569,10 @@ void
 yield(void)
 {
   struct proc *p = myproc();
-
-  int pid = p->pid;
-  int cpu = cpuid();
-
-  p->ftime = __atomic_load_n(&ticks, __ATOMIC_RELAXED);
-  p->firstcpu = cpu;
-
-  int elapsed = p->ftime - p->ctime;
-
-  // Still holding p->lock from scheduler.
+  acquire(&p->lock);
+  p->state = RUNNABLE;
+  sched();
   release(&p->lock);
-
-  if(__atomic_load_n(&forkwatch_enabled, __ATOMIC_SEQ_CST)) {
-    printk("pid %d: first run on hart %d, %d ticks after fork\n",
-           pid, cpu, elapsed);
 
 }
 
@@ -596,9 +585,21 @@ forkret(void)
   static int first = 1;
   struct proc *p = myproc();
 
-  // Still holding p->lock from scheduler.
+  int pid = p->pid;
+  int cpu = cpuid();
+
+  p->ftime = __atomic_load_n(&ticks, __ATOMIC_RELAXED);
+  p->firstcpu = cpu;
+
+  int elapsed = p->ftime - p->ctime;
+
+// Still holding p->lock from scheduler.
   release(&p->lock);
 
+  if(__atomic_load_n(&forkwatch_enabled, __ATOMIC_SEQ_CST)) {
+    printk("pid %d: first run on hart %d, %d ticks after fork\n",
+           pid, cpu, elapsed);
+  }
   if (first) {
     first = 0;
 
