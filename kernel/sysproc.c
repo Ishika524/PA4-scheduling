@@ -168,7 +168,7 @@ sys_schedinfo(void)
       si.prio = p->prio;
       si.affinity = p->affinity;
       si.nsched = p->nsched;
-      si.rticks = p->rticks;
+      si.rticks = __atomic_load_n(&p->rticks, __ATOMIC_RELAXED);
       si.lastcpu = p->lastcpu;
       safestrcpy(si.name, p->name, sizeof(si.name));
       release(&p->lock);
