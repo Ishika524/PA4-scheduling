@@ -87,7 +87,7 @@ if(which_dev == 2) {
 
   acquire(&p->lock);
 
-  p->rticks++;
+  __atomic_fetch_add(&p->rticks, 1, __ATOMIC_RELAXED);
   p->used++;
 
   should_yield =
