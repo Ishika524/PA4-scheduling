@@ -243,6 +243,7 @@ userinit(void)
 
   p->cwd = namei("/");
 
+  p->ctime = __atomic_load_n(&ticks, __ATOMIC_RELAXED);
   p->state = RUNNABLE;
 
   release(&p->lock);

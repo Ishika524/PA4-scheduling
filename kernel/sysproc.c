@@ -156,6 +156,9 @@ sys_schedinfo(void)
   argint(0, &pid);
   argaddr(1, &addr);
 
+  if(pid == 0)
+    pid = myproc()->pid;
+
   struct schedinfo si;
   memset(&si, 0, sizeof(si));
 
@@ -168,7 +171,7 @@ sys_schedinfo(void)
       si.state = p->state;
       si.slice = p->slice;
       si.prio = p->prio;
-      si.affinity = p->affinity;
+      si.affinity = p->affinity & __atomic_load_n(&booted_harts_mask, __ATOMIC_ACQUIRE);
       si.nsched = p->nsched;
       si.rticks = __atomic_load_n(&p->rticks, __ATOMIC_RELAXED);
       si.lastcpu = p->lastcpu;
@@ -267,7 +270,7 @@ sys_sched_setaffinity(void)
 
   unsigned int booted = __atomic_load_n(&booted_harts_mask, __ATOMIC_ACQUIRE);
 
-  if(((unsigned int)mask & booted) == 0)
+  if(mask <= 0 || ((unsigned int)mask & booted) == 0)
     return -1;
 
   struct proc *cur = myproc();
@@ -310,7 +313,8 @@ sys_sched_getaffinity(void)
   struct proc *cur = myproc();
   if(pid == 0 || pid == cur->pid) {
     acquire(&cur->lock);
-    int mask = cur->affinity;
+    unsigned int booted = __atomic_load_n(&booted_harts_mask, __ATOMIC_ACQUIRE);
+    int mask = cur->affinity & booted;
     release(&cur->lock);
     return mask;
   }
@@ -319,7 +323,8 @@ sys_sched_getaffinity(void)
   for(int i = 0; i < NPROC; i++) {
     acquire(&proc[i].lock);
     if(proc[i].pid == pid && proc[i].state != UNUSED) {
-      int mask = proc[i].affinity;
+      unsigned int booted = __atomic_load_n(&booted_harts_mask, __ATOMIC_ACQUIRE);
+      int mask = proc[i].affinity & booted;
       release(&proc[i].lock);
       return mask;
     }
@@ -337,7 +342,7 @@ sys_getpids(void)
   argaddr(0, &u_pids);
   argint(1, &max);
 
-  if(max <= 0)
+  if(max <= 0 || u_pids == 0)
     return -1;
 
   int k_pids[NPROC];
